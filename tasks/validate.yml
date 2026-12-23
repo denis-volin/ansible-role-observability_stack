@@ -1,31 +1,46 @@
 ---
-- name: Check services, rule names and probe dependencies
+- name: Check project settings
   ansible.builtin.assert:
     that:
       - _observability_stack_services | length > 0
       - observability_stack_dir is match('^/.+')
       - observability_stack_project_name is match('^[a-z0-9][a-z0-9_-]*$')
+      - observability_stack_healthcheck_timeout | int > 0
+    fail_msg: >-
+      Enable at least one service, use an absolute project directory, a lowercase Compose
+      project name and a positive health check timeout.
+
+- name: Check rule groups and filenames
+  ansible.builtin.assert:
+    that:
       - observability_stack_rule_groups | difference(['observability_stack', 'node', 'cadvisor', 'blackbox']) | length == 0
       - _observability_stack_rules | unique | length == _observability_stack_rules | length
-      - not observability_stack_blackbox_probes or observability_stack_blackbox_enabled
-      - observability_stack_healthcheck_timeout | int > 0
       - _observability_stack_rules | reject('match', '^[a-zA-Z0-9_.-]+[.]ya?ml$') | list | length == 0
+    fail_msg: >-
+      Select only observability_stack, node, cadvisor or blackbox rule groups.
+      Use unique YAML filenames containing letters, digits, dots, underscores or hyphens.
+
+- name: Check Blackbox probe dependencies
+  ansible.builtin.assert:
+    that:
+      - not observability_stack_blackbox_probes or observability_stack_blackbox_enabled
+    fail_msg: Enable observability_stack_blackbox_enabled or remove the configured probes.
 
 - name: Require explicit Grafana credentials
   ansible.builtin.assert:
     that:
       - observability_stack_grafana_admin_user | length > 0
       - observability_stack_grafana_admin_password | length > 0
+    fail_msg: Set both Grafana administrator credentials when Grafana is enabled.
   when: observability_stack_grafana_enabled
-  no_log: true
 
 - name: Require a Telegram bot token and numeric chat ID together
   ansible.builtin.assert:
     that:
       - observability_stack_telegram_bot_token | length > 0
       - observability_stack_telegram_chat_id | string is match('^-?[0-9]+$')
+    fail_msg: Supply both the Telegram bot token and numeric chat ID, or leave both empty.
   when: observability_stack_telegram_bot_token | length > 0 or observability_stack_telegram_chat_id | string | length > 0
-  no_log: true
 
 - name: Check Grafana dashboard filenames
   ansible.builtin.assert:
@@ -33,5 +48,24 @@
       - item.name is match('^[a-zA-Z0-9_-]+$')
       - item.id | int > 0
       - item.revision | int > 0
+    fail_msg: Use a dashboard name containing letters, digits, underscores or hyphens and positive numeric ID and revision.
   loop: "{{ observability_stack_grafana_dashboards }}"
+  when: observability_stack_grafana_enabled
+
+- name: Check selected Blackbox modules
+  ansible.builtin.assert:
+    that:
+      - item.module in (lookup('ansible.builtin.template', 'blackbox.yml.j2') | from_yaml).modules
+      - item.targets | length > 0
+    fail_msg: "Probe {{ item.name }} needs a defined module and at least one target."
+  loop: "{{ observability_stack_blackbox_probes }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Parse Grafana provisioning
+  ansible.builtin.assert:
+    that:
+      - (lookup('ansible.builtin.template', 'datasources.yml.j2') | from_yaml).datasources is sequence
+      - (lookup('ansible.builtin.file', 'dashboards.yml') | from_yaml).providers is sequence
+    fail_msg: Expected Grafana datasource and dashboard provider lists.
   when: observability_stack_grafana_enabled

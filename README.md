@@ -93,10 +93,22 @@ Variables below share the `observability_stack_` prefix.
 
 ## Deployment behavior
 
-The role renders into a private temporary directory on the target. It runs
-Compose validation, promtool, amtool, Loki and Blackbox checks, and parses
-Grafana provisioning YAML before installing configuration. Check mode only
-validates role inputs. Run a normal deployment for the container checks.
+Run `ansible-playbook monitoring.yml --check --diff` to preview directory,
+configuration and rule changes. Check mode compares pinned dashboard checksums
+locally. It asks Compose for a dry run only when the installed Compose file
+matches the template. It skips downloads, container validators, service changes
+and readiness probes. Keep credentials out of custom scrape jobs when sharing diffs.
+
+A normal run writes files directly into the project directory. It validates
+Compose and runs promtool, amtool, Loki and Blackbox configuration checks before
+reconciling Compose, restarting or reloading services. Grafana provisioning YAML
+and probe settings are checked on the controller in both modes.
+
+**Failed validation leaves the edited files on disk.** Correct the inputs and
+rerun before restarting the stack. If several services changed in the failed
+run, also reload any whose files already match on retry. Ansible only sees
+changes made during the current run. Services that watch files may see edits
+immediately. There is no automatic rollback.
 
 Service data lives under `data/`. Prometheus uses an explicit rule list and
 inline scrape jobs, so unreferenced files remain inactive. The role leaves old

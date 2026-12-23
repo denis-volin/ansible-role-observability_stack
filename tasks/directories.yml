@@ -1,0 +1,38 @@
+---
+- name: Protect project and data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop:
+    - "{{ observability_stack_dir }}"
+    - "{{ observability_stack_dir }}/data"
+
+- name: Create persistent storage for enabled services
+  ansible.builtin.file:
+    path: "{{ observability_stack_dir }}/data/{{ item }}"
+    state: directory
+    owner: "{{ _observability_stack_uids[item] }}"
+    mode: "0750"
+  loop: "{{ _observability_stack_services | difference(['blackbox', 'cadvisor']) }}"
+
+- name: Create dashboard directory
+  ansible.builtin.file:
+    path: "{{ observability_stack_dir }}/data/grafana/dashboards"
+    state: directory
+    mode: "0755"
+  when: observability_stack_grafana_enabled
+
+- name: Create service configuration directories
+  ansible.builtin.file:
+    path: "{{ observability_stack_dir }}/config/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - prometheus/rules
+    - alertmanager
+    - blackbox
+    - loki
+    - grafana/provisioning/datasources
+    - grafana/provisioning/dashboards
+  when: item.split('/')[0] in _observability_stack_services
