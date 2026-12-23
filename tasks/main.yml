@@ -1,0 +1,32 @@
+---
+- name: Validate observability stack settings
+  ansible.builtin.import_tasks: validate.yml
+
+- name: Deploy observability stack
+  when: not ansible_check_mode
+  block:
+    - name: Create private staging directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: observability-
+      register: _observability_stack_stage
+      changed_when: false
+
+    - name: Prepare candidate configuration
+      ansible.builtin.import_tasks: stage.yml
+
+    - name: Check candidate configuration
+      ansible.builtin.import_tasks: check.yml
+
+    - name: Install validated configuration and reconcile services
+      ansible.builtin.import_tasks: deploy.yml
+
+    - name: Verify running services
+      ansible.builtin.import_tasks: health.yml
+  always:
+    - name: Discard staged files
+      ansible.builtin.file:
+        path: "{{ _observability_stack_stage.path }}"
+        state: absent
+      when: _observability_stack_stage.path is defined
+      changed_when: false

@@ -1,0 +1,97 @@
+---
+- name: Protect project and data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop:
+    - "{{ observability_stack_dir }}"
+    - "{{ observability_stack_dir }}/data"
+
+- name: Create persistent storage for enabled services
+  ansible.builtin.file:
+    path: "{{ observability_stack_dir }}/data/{{ item }}"
+    state: directory
+    owner: "{{ _observability_stack_uids[item] }}"
+    mode: "0750"
+  loop: "{{ _observability_stack_services | difference(['blackbox', 'cadvisor']) }}"
+
+- name: Create dashboard directory
+  ansible.builtin.file:
+    path: "{{ observability_stack_dir }}/data/grafana/dashboards"
+    state: directory
+    mode: "0755"
+  when: observability_stack_grafana_enabled
+
+- name: Download pinned Grafana dashboards
+  ansible.builtin.get_url:
+    url: "https://grafana.com/api/dashboards/{{ item.id }}/revisions/{{ item.revision }}/download"
+    dest: "{{ observability_stack_dir }}/data/grafana/dashboards/{{ item.name }}.json"
+    checksum: "{{ item.checksum | default(omit) }}"
+    mode: "0644"
+  loop: "{{ observability_stack_grafana_dashboards }}"
+  when: observability_stack_grafana_enabled
+
+- name: List validated files
+  ansible.builtin.find:
+    paths: "{{ _observability_stack_stage.path }}/config"
+    recurse: true
+  register: _observability_stack_files
+
+- name: Create configuration directories
+  ansible.builtin.file:
+    path: "{{ item | replace(_observability_stack_stage.path, observability_stack_dir) }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ _observability_stack_files.files | map(attribute='path') | map('dirname') | unique }}"
+
+- name: Install only changed configuration files
+  ansible.builtin.copy:
+    remote_src: true
+    src: "{{ item }}"
+    dest: "{{ observability_stack_dir }}/config/{{ _observability_stack_relative_path }}"
+    owner: "{{ _observability_stack_uids[_observability_stack_relative_path.split('/')[0]] }}"
+    mode: "0600"
+  vars:
+    _observability_stack_relative_path: "{{ item | relpath(_observability_stack_stage.path ~ '/config') }}"
+  loop: "{{ _observability_stack_files.files | map(attribute='path') }}"
+  loop_control:
+    label: "{{ _observability_stack_relative_path }}"
+  register: _observability_stack_installed
+  diff: false
+
+- name: Check whether this is the first deployment
+  ansible.builtin.stat:
+    path: "{{ observability_stack_dir }}/compose.yml"
+  register: _observability_stack_previous
+
+- name: Install validated Compose definition
+  ansible.builtin.copy:
+    remote_src: true
+    src: "{{ _observability_stack_stage.path }}/compose.yml"
+    dest: "{{ observability_stack_dir }}/compose.yml"
+    mode: "0600"
+
+- name: Reconcile Compose project
+  community.docker.docker_compose_v2:
+    project_src: "{{ observability_stack_dir }}"
+    state: present
+    pull: missing
+    remove_orphans: true
+
+- name: Identify services with changed files
+  ansible.builtin.set_fact:
+    _observability_stack_changed: >-
+      {{ _observability_stack_installed.results | selectattr('changed') | map(attribute='item')
+         | map('relpath', _observability_stack_stage.path ~ '/config') | map('split', '/') | map('first') | unique }}
+
+- name: Restart services that read configuration at startup
+  community.docker.docker_compose_v2:
+    project_src: "{{ observability_stack_dir }}"
+    services: "{{ _observability_stack_restart }}"
+    state: restarted
+  vars:
+    _observability_stack_restart: "{{ _observability_stack_changed | intersect(['grafana', 'loki']) }}"
+  when:
+    - _observability_stack_restart | length > 0
+    - _observability_stack_previous.stat.exists

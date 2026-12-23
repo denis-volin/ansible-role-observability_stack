@@ -1,0 +1,56 @@
+---
+observability_stack_dir: /opt/observability-stack
+observability_stack_project_name: obs
+observability_stack_healthcheck_timeout: 120
+
+observability_stack_prometheus_enabled: true
+observability_stack_prometheus_image: prom/prometheus:v3.13.3
+observability_stack_prometheus_bind: "127.0.0.1:9090"
+observability_stack_prometheus_retention: 30d
+observability_stack_prometheus_extra_scrape_configs: []
+observability_stack_prometheus_extra_rule_files: []
+observability_stack_rule_groups: >-
+  {{ ['observability_stack']
+     + (['node'] if observability_stack_node_exporter_enabled or observability_stack_node_targets else [])
+     + (['cadvisor'] if observability_stack_cadvisor_enabled or observability_stack_cadvisor_targets else [])
+     + (['blackbox'] if observability_stack_blackbox_probes else []) }}
+
+observability_stack_node_exporter_enabled: true
+observability_stack_node_exporter_address: host.docker.internal:9100
+observability_stack_node_targets: []
+
+observability_stack_cadvisor_enabled: true
+observability_stack_cadvisor_image: ghcr.io/google/cadvisor:v0.60.6
+observability_stack_cadvisor_bind: "127.0.0.1:8080"
+observability_stack_cadvisor_targets: []
+
+observability_stack_alertmanager_enabled: true
+observability_stack_alertmanager_image: prom/alertmanager:v0.34.1
+observability_stack_alertmanager_bind: "127.0.0.1:9093"
+observability_stack_alertmanager_config: alertmanager.yml.j2
+observability_stack_telegram_bot_token: ""
+observability_stack_telegram_chat_id: ""
+observability_stack_telegram_proxy_url: ""
+
+observability_stack_blackbox_enabled: false
+observability_stack_blackbox_image: quay.io/prometheus/blackbox-exporter:v0.28.0
+observability_stack_blackbox_bind: "127.0.0.1:9115"
+observability_stack_blackbox_ca_file: ""
+observability_stack_blackbox_probes: []
+observability_stack_blackbox_extra_modules: {}
+
+observability_stack_loki_enabled: true
+observability_stack_loki_image: grafana/loki:3.7
+observability_stack_loki_bind: "127.0.0.1:3100"
+observability_stack_loki_retention: 30d
+
+observability_stack_grafana_enabled: true
+observability_stack_grafana_image: grafana/grafana:13.2
+observability_stack_grafana_bind: "127.0.0.1:3000"
+observability_stack_grafana_admin_user: ""
+observability_stack_grafana_admin_password: ""
+observability_stack_grafana_dashboards:
+  - name: node-exporter-full
+    id: 1860
+    revision: 37
+    checksum: sha256:d4313569a6a74471de08e3160c674e4b5c015f1385f385170232734f9124ea63

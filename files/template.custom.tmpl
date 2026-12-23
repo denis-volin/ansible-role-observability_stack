@@ -1,0 +1,16 @@
+{{ define "custom.title" }}
+  [{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }}
+{{ end }}
+{{ define "custom.message" }}
+{{- if gt (len .Alerts.Firing) 0 }}
+🔥 Firing:
+{{- range .Alerts.Firing }}
+- {{ .Annotations.description }}
+{{- end }}
+{{ end }}{{ if gt (len .Alerts.Resolved) 0 }}
+✅ Resolved:
+{{- range .Alerts.Resolved }}
+- {{ .Annotations.description }}
+{{- end }}
+{{- end }}
+{{ end }}

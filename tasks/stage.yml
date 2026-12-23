@@ -1,0 +1,97 @@
+---
+- name: Create candidate configuration directories
+  ansible.builtin.file:
+    path: "{{ _observability_stack_stage.path }}/config/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - prometheus/rules
+    - alertmanager
+    - blackbox
+    - loki
+    - grafana/provisioning/datasources
+    - grafana/provisioning/dashboards
+  changed_when: false
+
+- name: Render Compose project
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ _observability_stack_stage.path }}/compose.yml"
+    mode: "0600"
+  changed_when: false
+
+- name: Render service configurations
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ _observability_stack_stage.path }}/config/{{ item.dest }}"
+    mode: "0600"
+  loop:
+    - src: prometheus.yml.j2
+      dest: prometheus/prometheus.yml
+    - src: "{{ observability_stack_alertmanager_config }}"
+      dest: alertmanager/alertmanager.yml
+    - src: loki.yml.j2
+      dest: loki/loki.yml
+    - src: blackbox.yml.j2
+      dest: blackbox/blackbox.yml
+    - src: datasources.yml.j2
+      dest: grafana/provisioning/datasources/datasources.yml
+  when: item.dest.split('/')[0] in _observability_stack_services
+  changed_when: false
+  diff: false
+  no_log: "{{ item.dest.startswith('alertmanager/') }}"
+
+- name: Stage built-in alert rules
+  ansible.builtin.copy:
+    src: "rules/{{ item }}.yml"
+    dest: "{{ _observability_stack_stage.path }}/config/prometheus/rules/{{ item }}.yml"
+    mode: "0600"
+  loop: "{{ observability_stack_rule_groups }}"
+  when: observability_stack_prometheus_enabled
+  changed_when: false
+
+- name: Stage additional alert rules
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ _observability_stack_stage.path }}/config/prometheus/rules/{{ item | basename }}"
+    mode: "0600"
+  loop: "{{ observability_stack_prometheus_extra_rule_files }}"
+  when: observability_stack_prometheus_enabled
+  changed_when: false
+
+- name: Stage notification template and Grafana provider
+  ansible.builtin.copy:
+    src: "{{ item | basename }}"
+    dest: "{{ _observability_stack_stage.path }}/config/{{ item }}"
+    mode: "0600"
+  loop:
+    - alertmanager/template.custom.tmpl
+    - grafana/provisioning/dashboards/dashboards.yml
+  when: item.split('/')[0] in _observability_stack_services
+  changed_when: false
+
+- name: Stage private CA for Blackbox probes
+  ansible.builtin.copy:
+    src: "{{ observability_stack_blackbox_ca_file }}"
+    dest: "{{ _observability_stack_stage.path }}/config/blackbox/ca.crt"
+    mode: "0600"
+  when: observability_stack_blackbox_enabled and observability_stack_blackbox_ca_file | length > 0
+  changed_when: false
+
+- name: Stage Telegram token
+  ansible.builtin.copy:
+    content: "{{ observability_stack_telegram_bot_token }}"
+    dest: "{{ _observability_stack_stage.path }}/config/alertmanager/telegram-token"
+    mode: "0600"
+  when: observability_stack_alertmanager_enabled and observability_stack_telegram_bot_token | length > 0
+  changed_when: false
+  no_log: true
+
+- name: Stage Grafana password
+  ansible.builtin.copy:
+    content: "{{ observability_stack_grafana_admin_password }}"
+    dest: "{{ _observability_stack_stage.path }}/config/grafana/admin-password"
+    mode: "0600"
+  when: observability_stack_grafana_enabled
+  changed_when: false
+  no_log: true

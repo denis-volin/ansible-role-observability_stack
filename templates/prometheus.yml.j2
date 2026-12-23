@@ -1,0 +1,58 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+{% for rule in _observability_stack_rules %}
+  - {{ ('/etc/prometheus/rules/' ~ rule) | to_json }}
+{% else %}
+  []
+{% endfor %}
+{% if observability_stack_alertmanager_enabled %}
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+{% endif %}
+
+scrape_configs:
+{% for service in ['prometheus', 'alertmanager', 'loki', 'grafana', 'node', 'cadvisor'] %}
+{% if service in _observability_stack_services or (service == 'node' and observability_stack_node_exporter_enabled) %}
+  - job_name: obs-{{ service }}
+    static_configs:
+{% if service == 'node' %}
+      - targets: [{{ observability_stack_node_exporter_address | to_json }}]
+{% elif service == 'prometheus' %}
+      - targets: ["localhost:9090"]
+{% else %}
+      - targets: ["{{ service }}:{{ _observability_stack_endpoints[service].split('/')[0] }}"]
+{% endif %}
+{% endif %}
+{% endfor %}
+{% for job, targets in [('node', observability_stack_node_targets), ('cadvisor', observability_stack_cadvisor_targets)] %}
+{% if targets %}
+  - job_name: {{ job }}
+    static_configs:
+      - targets: {{ targets | to_json }}
+{% endif %}
+{% endfor %}
+{% for probe in observability_stack_blackbox_probes %}
+  - job_name: {{ ('blackbox-' ~ probe.name) | to_json }}
+    metrics_path: /probe
+    params:
+      module: [{{ probe.module | to_json }}]
+    scrape_interval: 1m
+    static_configs:
+      - targets: {{ probe.targets | to_json }}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+{% endfor %}
+{% if observability_stack_prometheus_extra_scrape_configs %}
+{{ observability_stack_prometheus_extra_scrape_configs | to_nice_yaml(indent=2) | indent(2, true) }}
+{% endif %}

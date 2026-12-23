@@ -1,0 +1,18 @@
+---
+galaxy_info:
+  role_name: observability_stack
+  author: denis-volin
+  description: Deploy a single-host monitoring and logging stack with Docker Compose
+  license: MIT
+  min_ansible_version: "2.15.0"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+        - trixie
+  galaxy_tags:
+    - monitoring
+    - prometheus
+    - grafana
+    - docker
+    - loki

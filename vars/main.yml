@@ -1,0 +1,27 @@
+---
+_observability_stack_endpoints:
+  prometheus: "9090/-/ready"
+  alertmanager: "9093/-/ready"
+  grafana: "3000/api/health"
+  loki: "3100/ready"
+  cadvisor: "8080/healthz"
+  blackbox: "9115/-/healthy"
+
+_observability_stack_services: >-
+  {{ (['prometheus'] if observability_stack_prometheus_enabled else [])
+     + (['alertmanager'] if observability_stack_alertmanager_enabled else [])
+     + (['grafana'] if observability_stack_grafana_enabled else [])
+     + (['loki'] if observability_stack_loki_enabled else [])
+     + (['cadvisor'] if observability_stack_cadvisor_enabled else [])
+     + (['blackbox'] if observability_stack_blackbox_enabled else []) }}
+
+_observability_stack_uids:
+  prometheus: "65534"
+  alertmanager: "65534"
+  grafana: "472"
+  loki: "10001"
+  blackbox: "0"
+
+_observability_stack_rules: >-
+  {{ observability_stack_rule_groups | map('regex_replace', '$', '.yml') | list
+     + observability_stack_prometheus_extra_rule_files | map('basename') | list }}

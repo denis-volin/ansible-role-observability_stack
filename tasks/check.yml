@@ -1,0 +1,51 @@
+---
+- name: Validate Compose project
+  ansible.builtin.command:
+    cmd: docker compose config --quiet
+    chdir: "{{ _observability_stack_stage.path }}"
+  changed_when: false
+
+- name: Check service configuration with the selected images
+  ansible.builtin.command:
+    cmd: >-
+      docker run --rm --network none --user 0:0
+      -v {{ (_observability_stack_stage.path ~ '/config/' ~ item.service ~ ':' ~ item.mount ~ ':ro') | quote }}
+      {{ item.command }}
+  loop:
+    - service: prometheus
+      mount: /etc/prometheus
+      command: >-
+        --entrypoint /bin/promtool {{ observability_stack_prometheus_image | quote }}
+        check config /etc/prometheus/prometheus.yml
+    - service: alertmanager
+      mount: /etc/alertmanager
+      command: >-
+        --entrypoint /bin/amtool {{ observability_stack_alertmanager_image | quote }}
+        check-config /etc/alertmanager/alertmanager.yml
+    - service: loki
+      mount: /etc/loki
+      command: "{{ observability_stack_loki_image | quote }} -config.file=/etc/loki/loki.yml -verify-config=true"
+    - service: blackbox
+      mount: /etc/blackbox/certs
+      command: "{{ observability_stack_blackbox_image | quote }} --config.file=/etc/blackbox/certs/blackbox.yml --config.check"
+  loop_control:
+    label: "{{ item.service }}"
+  when: item.service in _observability_stack_services
+  changed_when: false
+  no_log: "{{ item.service == 'alertmanager' }}"
+
+- name: Check selected Blackbox modules
+  ansible.builtin.assert:
+    that:
+      - item.module in (lookup('ansible.builtin.template', 'blackbox.yml.j2') | from_yaml).modules
+      - item.targets | length > 0
+  loop: "{{ observability_stack_blackbox_probes }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Parse Grafana provisioning
+  ansible.builtin.assert:
+    that:
+      - (lookup('ansible.builtin.template', 'datasources.yml.j2') | from_yaml).datasources is sequence
+      - (lookup('ansible.builtin.file', 'dashboards.yml') | from_yaml).providers is sequence
+  when: observability_stack_grafana_enabled

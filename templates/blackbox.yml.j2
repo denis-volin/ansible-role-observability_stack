@@ -1,0 +1,293 @@
+modules:
+
+  # Universal HTTP check
+  http_2xx:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      valid_status_codes: []
+      follow_redirects: false
+      preferred_ip_protocol: ip4
+
+{% if observability_stack_blackbox_ca_file %}
+  # HTTP check with a custom CA
+  http_2xx_ca:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      valid_status_codes: []
+      follow_redirects: false
+      preferred_ip_protocol: ip4
+      tls_config:
+        ca_file: /etc/blackbox/certs/ca.crt
+
+{% endif %}
+  # Permanent www redirect to a non-www HTTPS URL
+  www_to_non_www:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      valid_status_codes: [301, 308]
+      follow_redirects: false
+      preferred_ip_protocol: ip4
+      fail_if_not_ssl: true
+      fail_if_header_not_matches:
+        - header: Location
+          regexp: '(?i)^https://[^/@:\s?#]+(?::[0-9]+)?(?:[/?#][^\s]*)?$'
+          allow_missing: false
+      fail_if_header_matches:
+        - header: Location
+          regexp: '(?i)^https://www\.'
+
+{% if observability_stack_blackbox_ca_file %}
+  # Proxmox VE Web UI with a custom CA
+  pveproxy:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      follow_redirects: false
+      preferred_ip_protocol: ip4
+      fail_if_not_ssl: true
+      fail_if_body_not_matches_regexp:
+        - '<title>[^<]+ - Proxmox Virtual Environment</title>'
+        - '/pve2/js/pvemanagerlib\.js'
+      tls_config:
+        ca_file: /etc/blackbox/certs/ca.crt
+
+{% endif %}
+  # Keycloak OIDC discovery
+  keycloak:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      follow_redirects: false
+      preferred_ip_protocol: ip4
+      fail_if_not_ssl: true
+      fail_if_body_not_matches_regexp:
+        - '"issuer"\s*:\s*"https://[^/"\s]+(?:/[^/"\s]+)*/realms/[^/"\s]+"'
+        - '"authorization_endpoint"\s*:\s*"https://[^/"\s]+(?:/[^/"\s]+)*/realms/[^/"\s]+/protocol/openid-connect/auth"'
+        - '"token_endpoint"\s*:\s*"https://[^/"\s]+(?:/[^/"\s]+)*/realms/[^/"\s]+/protocol/openid-connect/token"'
+        - '"jwks_uri"\s*:\s*"https://[^/"\s]+(?:/[^/"\s]+)*/realms/[^/"\s]+/protocol/openid-connect/certs"'
+
+  # For Roundcube Webmail
+  roundcube:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      follow_redirects: false
+      preferred_ip_protocol: ip4
+      fail_if_body_not_matches_regexp:
+        - 'id="rcmloginuser"'
+
+  # For Nextcloud
+  nextcloud:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      follow_redirects: false
+      preferred_ip_protocol: ip4
+      fail_if_body_not_matches_regexp:
+        - '"installed"\s*:\s*true'
+        - '"maintenance"\s*:\s*false'
+        - '"needsDbUpgrade"\s*:\s*false'
+
+  # For Nextcloud's Collabora
+  collabora:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      follow_redirects: false
+      preferred_ip_protocol: ip4
+      fail_if_body_not_matches_regexp:
+        - '"productName"\s*:\s*"Collabora Online Development Edition"'
+
+  # Snipe-IT /health
+  snipeit:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      follow_redirects: false
+      preferred_ip_protocol: ip4
+      fail_if_not_ssl: true
+      fail_if_body_not_matches_regexp:
+        - '"status"\s*:\s*"ok"'
+
+  # XWiki REST wiki metadata
+  xwiki:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      follow_redirects: false
+      preferred_ip_protocol: ip4
+      fail_if_not_ssl: true
+      headers:
+        Accept: application/json
+      fail_if_body_not_matches_regexp:
+        - '"id"\s*:\s*"[^"]+"'
+        - '"name"\s*:\s*"[^"]+"'
+
+  # Grafana /api/health
+  grafana:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      follow_redirects: false
+      preferred_ip_protocol: ip4
+      fail_if_not_ssl: true
+      headers:
+        Accept: application/json
+      fail_if_body_not_matches_regexp:
+        - '"database"\s*:\s*"ok"'
+
+  # Loki /ready
+  loki:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      follow_redirects: false
+      preferred_ip_protocol: ip4
+      fail_if_not_ssl: true
+      fail_if_body_not_matches_regexp:
+        - '^\s*ready\s*$'
+
+  # NetBox
+  netbox:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      follow_redirects: false
+      preferred_ip_protocol: ip4
+      fail_if_not_ssl: true
+      headers:
+        Accept: application/json
+      fail_if_body_not_matches_regexp:
+        - 'for="id_username"'
+        - 'for="id_password"'
+
+  # smtp: protocol responsiveness without authentication
+  smtp:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      preferred_ip_protocol: ip4
+      query_response:
+        - expect: '^220(?: .*)?$'
+        - send: "EHLO blackbox.example.com\r"
+        - expect: '^250(?: .*)?$'
+        - send: "QUIT\r"
+        - expect: '^221(?: .*)?$'
+
+  # smtps: protocol responsiveness without authentication
+  smtps:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      preferred_ip_protocol: ip4
+      tls: true
+      tls_config:
+        insecure_skip_verify: false
+      query_response:
+        - expect: '^220(?: .*)?$'
+        - send: "EHLO blackbox.example.com\r"
+        - expect: '^250(?: .*)?$'
+        - send: "QUIT\r"
+        - expect: '^221(?: .*)?$'
+
+  # smtp_starttls: protocol responsiveness without authentication
+  smtp_starttls:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      preferred_ip_protocol: ip4
+      tls_config:
+        insecure_skip_verify: false
+      query_response:
+        - expect: '^220(?: .*)?$'
+        - send: "EHLO blackbox.example.com\r"
+        - expect: '^250(?: .*)?$'
+        - send: "STARTTLS\r"
+        - expect: '^220(?: .*)?$'
+        - starttls: true
+        - send: "EHLO blackbox.example.com\r"
+        - expect: '^250(?: .*)?$'
+        - send: "QUIT\r"
+        - expect: '^221(?: .*)?$'
+
+  # imap: protocol responsiveness without authentication
+  imap:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      preferred_ip_protocol: ip4
+      query_response:
+        - expect: '(?i)^\* (?:OK|PREAUTH)(?: .*)?$'
+        - send: "a1 CAPABILITY\r"
+        - expect: '(?i)^\* CAPABILITY (?:.* )?IMAP4rev[12](?: |$)'
+        - expect: '(?i)^a1 OK(?: .*)?$'
+        - send: "a2 LOGOUT\r"
+        - expect: '(?i)^\* BYE(?: .*)?$'
+        - expect: '(?i)^a2 OK(?: .*)?$'
+
+  # imaps: protocol responsiveness without authentication
+  imaps:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      preferred_ip_protocol: ip4
+      tls: true
+      tls_config:
+        insecure_skip_verify: false
+      query_response:
+        - expect: '(?i)^\* (?:OK|PREAUTH)(?: .*)?$'
+        - send: "a1 CAPABILITY\r"
+        - expect: '(?i)^\* CAPABILITY (?:.* )?IMAP4rev[12](?: |$)'
+        - expect: '(?i)^a1 OK(?: .*)?$'
+        - send: "a2 LOGOUT\r"
+        - expect: '(?i)^\* BYE(?: .*)?$'
+        - expect: '(?i)^a2 OK(?: .*)?$'
+
+  # imap_starttls: protocol responsiveness without authentication
+  imap_starttls:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      preferred_ip_protocol: ip4
+      tls_config:
+        insecure_skip_verify: false
+      query_response:
+        - expect: '(?i)^\* OK(?: .*)?$'
+        - send: "a0 STARTTLS\r"
+        - expect: '(?i)^a0 OK(?: .*)?$'
+        - starttls: true
+        - send: "a1 CAPABILITY\r"
+        - expect: '(?i)^\* CAPABILITY (?:.* )?IMAP4rev[12](?: |$)'
+        - expect: '(?i)^a1 OK(?: .*)?$'
+        - send: "a2 LOGOUT\r"
+        - expect: '(?i)^\* BYE(?: .*)?$'
+        - expect: '(?i)^a2 OK(?: .*)?$'
+{% if observability_stack_blackbox_extra_modules %}
+{{ observability_stack_blackbox_extra_modules | to_nice_yaml(indent=2) | indent(2, true) }}
+{% endif %}

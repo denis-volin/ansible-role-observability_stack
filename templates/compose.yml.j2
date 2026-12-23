@@ -1,0 +1,107 @@
+name: {{ observability_stack_project_name | to_json }}
+
+services:
+{% if observability_stack_prometheus_enabled %}
+  prometheus:
+    image: {{ observability_stack_prometheus_image | to_json }}
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time={{ observability_stack_prometheus_retention }}
+      - --web.enable-lifecycle
+    volumes:
+      - ./data/prometheus:/prometheus
+      - ./config/prometheus:/etc/prometheus:ro
+{% if observability_stack_prometheus_bind %}
+    ports:
+      - "{{ observability_stack_prometheus_bind }}:9090"
+{% endif %}
+    extra_hosts:
+      - host.docker.internal:host-gateway
+{% endif %}
+
+{% if observability_stack_alertmanager_enabled %}
+  alertmanager:
+    image: {{ observability_stack_alertmanager_image | to_json }}
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --web.listen-address=0.0.0.0:9093
+    volumes:
+      - ./data/alertmanager:/alertmanager
+      - ./config/alertmanager:/etc/alertmanager:ro
+{% if observability_stack_alertmanager_bind %}
+    ports:
+      - "{{ observability_stack_alertmanager_bind }}:9093"
+{% endif %}
+{% endif %}
+
+{% if observability_stack_loki_enabled %}
+  loki:
+    image: {{ observability_stack_loki_image | to_json }}
+    restart: unless-stopped
+    command:
+      - -config.file=/etc/loki/loki.yml
+      - -target=all
+    volumes:
+      - ./data/loki:/loki
+      - ./config/loki:/etc/loki:ro
+{% if observability_stack_loki_bind %}
+    ports:
+      - "{{ observability_stack_loki_bind }}:3100"
+{% endif %}
+{% endif %}
+
+{% if observability_stack_grafana_enabled %}
+  grafana:
+    image: {{ observability_stack_grafana_image | to_json }}
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: {{ observability_stack_grafana_admin_user | replace('$', '$$') | to_json }}
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana-admin-password
+    volumes:
+      - ./config/grafana/admin-password:/run/secrets/grafana-admin-password:ro
+      - ./data/grafana:/var/lib/grafana
+      - ./config/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./config/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+{% if observability_stack_grafana_bind %}
+    ports:
+      - "{{ observability_stack_grafana_bind }}:3000"
+{% endif %}
+{% endif %}
+
+{% if observability_stack_cadvisor_enabled %}
+  cadvisor:
+    image: {{ observability_stack_cadvisor_image | to_json }}
+    restart: unless-stopped
+    privileged: true
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    devices:
+      - /dev/kmsg:/dev/kmsg
+{% if observability_stack_cadvisor_bind %}
+    ports:
+      - "{{ observability_stack_cadvisor_bind }}:8080"
+{% endif %}
+{% endif %}
+
+{% if observability_stack_blackbox_enabled %}
+  blackbox:
+    image: {{ observability_stack_blackbox_image | to_json }}
+    restart: unless-stopped
+    command:
+      - --config.file=/config/blackbox.yml
+    volumes:
+      - ./config/blackbox:/config:ro
+      - ./config/blackbox:/etc/blackbox/certs:ro
+{% if observability_stack_blackbox_bind %}
+    ports:
+      - "{{ observability_stack_blackbox_bind }}:9115"
+{% endif %}
+{% endif %}

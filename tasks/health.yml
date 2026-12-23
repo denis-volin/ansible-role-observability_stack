@@ -1,0 +1,25 @@
+---
+# Probe from the Compose network even when no ports are published.
+- name: Wait for service readiness
+  ansible.builtin.command:
+    cmd: >-
+      docker run --rm --network {{ observability_stack_project_name }}_default
+      --entrypoint /bin/wget {{ observability_stack_prometheus_image | quote }}
+      -T 3 -qO /dev/null http://{{ item }}:{{ _observability_stack_endpoints[item] }}
+  register: _observability_stack_ready
+  until: _observability_stack_ready.rc == 0
+  retries: "{{ (observability_stack_healthcheck_timeout | int / 3) | round(0, 'ceil') | int }}"
+  delay: 3
+  changed_when: false
+  loop: "{{ _observability_stack_services }}"
+
+- name: Reload changed configurations and require HTTP success
+  ansible.builtin.command:
+    cmd: >-
+      docker run --rm --network {{ observability_stack_project_name }}_default
+      --entrypoint /bin/wget {{ observability_stack_prometheus_image | quote }}
+      -T 15 -O /dev/null --post-data ''
+      http://{{ item }}:{{ _observability_stack_endpoints[item].split('/')[0] }}/-/reload
+  loop: "{{ _observability_stack_changed | intersect(['prometheus', 'alertmanager', 'blackbox']) }}"
+  when: _observability_stack_previous.stat.exists
+  changed_when: true

@@ -1,0 +1,37 @@
+---
+- name: Check services, rule names and probe dependencies
+  ansible.builtin.assert:
+    that:
+      - _observability_stack_services | length > 0
+      - observability_stack_dir is match('^/.+')
+      - observability_stack_project_name is match('^[a-z0-9][a-z0-9_-]*$')
+      - observability_stack_rule_groups | difference(['observability_stack', 'node', 'cadvisor', 'blackbox']) | length == 0
+      - _observability_stack_rules | unique | length == _observability_stack_rules | length
+      - not observability_stack_blackbox_probes or observability_stack_blackbox_enabled
+      - observability_stack_healthcheck_timeout | int > 0
+      - _observability_stack_rules | reject('match', '^[a-zA-Z0-9_.-]+[.]ya?ml$') | list | length == 0
+
+- name: Require explicit Grafana credentials
+  ansible.builtin.assert:
+    that:
+      - observability_stack_grafana_admin_user | length > 0
+      - observability_stack_grafana_admin_password | length > 0
+  when: observability_stack_grafana_enabled
+  no_log: true
+
+- name: Require a Telegram bot token and numeric chat ID together
+  ansible.builtin.assert:
+    that:
+      - observability_stack_telegram_bot_token | length > 0
+      - observability_stack_telegram_chat_id | string is match('^-?[0-9]+$')
+  when: observability_stack_telegram_bot_token | length > 0 or observability_stack_telegram_chat_id | string | length > 0
+  no_log: true
+
+- name: Check Grafana dashboard filenames
+  ansible.builtin.assert:
+    that:
+      - item.name is match('^[a-zA-Z0-9_-]+$')
+      - item.id | int > 0
+      - item.revision | int > 0
+  loop: "{{ observability_stack_grafana_dashboards }}"
+  when: observability_stack_grafana_enabled
