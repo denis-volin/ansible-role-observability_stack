@@ -1,18 +1,4 @@
 ---
-- name: Restart services that read configuration at startup
-  community.docker.docker_compose_v2:
-    project_src: "{{ observability_stack_dir }}"
-    services: ["{{ item.service }}"]
-    state: restarted
-  loop:
-    - service: loki
-      changed: "{{ _observability_stack_loki.changed }}"
-    - service: grafana
-      changed: "{{ _observability_stack_datasources.changed or _observability_stack_provider.changed or _observability_stack_password.changed }}"
-  loop_control:
-    label: "{{ item.service }}"
-  when: _observability_stack_previous.stat.exists and item.changed
-
 # Probe from the Compose network even when no ports are published.
 - name: Wait for service readiness
   ansible.builtin.command:
@@ -26,22 +12,3 @@
   delay: 3
   changed_when: false
   loop: "{{ _observability_stack_services }}"
-
-- name: Reload changed configurations and require HTTP success
-  ansible.builtin.command:
-    cmd: >-
-      docker run --rm --network {{ observability_stack_project_name }}_default
-      --entrypoint /bin/wget {{ observability_stack_prometheus_image | quote }}
-      -T 15 -O /dev/null --post-data ''
-      http://{{ item.service }}:{{ _observability_stack_endpoints[item.service].split('/')[0] }}/-/reload
-  loop:
-    - service: prometheus
-      changed: "{{ _observability_stack_prometheus.changed or _observability_stack_rule_files.changed }}"
-    - service: alertmanager
-      changed: "{{ _observability_stack_alertmanager.changed or _observability_stack_messages.changed or _observability_stack_token.changed }}"
-    - service: blackbox
-      changed: "{{ _observability_stack_blackbox.changed or _observability_stack_ca.changed }}"
-  loop_control:
-    label: "{{ item.service }}"
-  when: _observability_stack_previous.stat.exists and item.changed
-  changed_when: true

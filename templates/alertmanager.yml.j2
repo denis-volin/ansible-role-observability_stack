@@ -1,34 +1,5 @@
-global:
-  resolve_timeout: 5m
-
-templates:
-  - /etc/alertmanager/template.custom.tmpl
-
 route:
-  group_by: ["alertname"]
-  group_wait: 30s
-  group_interval: 5m
-  repeat_interval: 24h
-  receiver: blackhole
-{% if observability_stack_telegram_bot_token %}
-  routes:
-    - receiver: telegram
-      matchers:
-        - severity =~ "warning|critical"
-{% endif %}
+  receiver: discard
 
 receivers:
-{% if observability_stack_telegram_bot_token %}
-  - name: telegram
-    telegram_configs:
-      - chat_id: {{ observability_stack_telegram_chat_id | int }}
-        bot_token_file: /etc/alertmanager/telegram-token
-        message: '{{ '{{' }} template "custom.message" .{{ '}}' }}'
-        send_resolved: true
-        parse_mode: ""
-{% if observability_stack_telegram_proxy_url %}
-        http_config:
-          proxy_url: {{ observability_stack_telegram_proxy_url | to_json }}
-{% endif %}
-{% endif %}
-  - name: blackhole
+  - name: discard

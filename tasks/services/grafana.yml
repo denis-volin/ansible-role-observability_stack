@@ -1,0 +1,44 @@
+---
+- name: Render Grafana datasources
+  ansible.builtin.template:
+    src: datasources.yml.j2
+    dest: "{{ observability_stack_dir }}/config/grafana/provisioning/datasources/datasources.yml"
+    owner: "{{ _observability_stack_uids.grafana }}"
+    mode: "0600"
+
+- name: Copy Grafana dashboard provider
+  ansible.builtin.copy:
+    src: dashboards.yml
+    dest: "{{ observability_stack_dir }}/config/grafana/provisioning/dashboards/dashboards.yml"
+    owner: "{{ _observability_stack_uids.grafana }}"
+    mode: "0600"
+
+- name: Write Grafana administrator password
+  ansible.builtin.copy:
+    content: "{{ observability_stack_grafana_admin_password }}"
+    dest: "{{ observability_stack_dir }}/config/grafana/admin-password"
+    owner: "{{ _observability_stack_uids.grafana }}"
+    mode: "0600"
+  no_log: true
+  diff: false
+
+- name: Download pinned Grafana dashboards
+  ansible.builtin.get_url:
+    url: "https://grafana.com/api/dashboards/{{ item.id }}/revisions/{{ item.revision }}/download"
+    dest: "{{ observability_stack_dir }}/data/grafana/dashboards/{{ item.name }}.json"
+    checksum: "{{ item.checksum | default(omit) }}"
+    mode: "0644"
+  loop: "{{ observability_stack_grafana_dashboards }}"
+  when: not ansible_check_mode
+
+# Grafana rejects the HEAD request get_url uses in check mode.
+- name: Preview missing or outdated Grafana dashboards
+  ansible.builtin.stat:
+    path: "{{ observability_stack_dir }}/data/grafana/dashboards/{{ item.name }}.json"
+    checksum_algorithm: sha256
+  register: _observability_stack_dashboard
+  changed_when: >-
+    not _observability_stack_dashboard.stat.exists or
+    (item.checksum is defined and item.checksum != 'sha256:' ~ _observability_stack_dashboard.stat.checksum)
+  loop: "{{ observability_stack_grafana_dashboards }}"
+  when: ansible_check_mode

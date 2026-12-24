@@ -10,21 +10,35 @@
       Enable at least one service, use an absolute project directory, a lowercase Compose
       project name and a positive health check timeout.
 
-- name: Check rule groups and filenames
+- name: Check Prometheus filenames
   ansible.builtin.assert:
     that:
-      - observability_stack_rule_groups | difference(['observability_stack', 'node', 'cadvisor', 'blackbox']) | length == 0
-      - _observability_stack_rules | unique | length == _observability_stack_rules | length
-      - _observability_stack_rules | reject('match', '^[a-zA-Z0-9_.-]+[.]ya?ml$') | list | length == 0
-    fail_msg: >-
-      Select only observability_stack, node, cadvisor or blackbox rule groups.
-      Use unique YAML filenames containing letters, digits, dots, underscores or hyphens.
+      - item | unique | length == item | length
+      - item | reject('match', '^[a-zA-Z0-9_.-]+[.]ya?ml$') | list | length == 0
+    fail_msg: Use unique YAML basenames in each directory. The role reserves observability_stack.yml for its own rules.
+  loop:
+    - "{{ _observability_stack_rules | map('basename') | list }}"
+    - "{{ observability_stack_prometheus_scrape_configs | map('basename') | list }}"
+  when: observability_stack_prometheus_enabled
 
-- name: Check Blackbox probe dependencies
+- name: Check Alertmanager filenames
   ansible.builtin.assert:
     that:
-      - not observability_stack_blackbox_probes or observability_stack_blackbox_enabled
-    fail_msg: Enable observability_stack_blackbox_enabled or remove the configured probes.
+      - _names | length == _names | unique | length
+      - _names | reject('match', '^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$') | list | length == 0
+    fail_msg: Use unique template and secret filenames without paths. The role reserves alertmanager.yml.
+  vars:
+    _names: >-
+      {{ ['alertmanager.yml'] + observability_stack_alertmanager_templates | map('basename') | list
+         + observability_stack_alertmanager_secrets | map(attribute='name') | list }}
+  when: observability_stack_alertmanager_enabled
+
+- name: Require a Blackbox configuration when enabled
+  ansible.builtin.assert:
+    that:
+      - observability_stack_blackbox_config | length > 0
+    fail_msg: Set observability_stack_blackbox_config to a native Blackbox Exporter YAML file.
+  when: observability_stack_blackbox_enabled
 
 - name: Require explicit Grafana credentials
   ansible.builtin.assert:
@@ -33,14 +47,6 @@
       - observability_stack_grafana_admin_password | length > 0
     fail_msg: Set both Grafana administrator credentials when Grafana is enabled.
   when: observability_stack_grafana_enabled
-
-- name: Require a Telegram bot token and numeric chat ID together
-  ansible.builtin.assert:
-    that:
-      - observability_stack_telegram_bot_token | length > 0
-      - observability_stack_telegram_chat_id | string is match('^-?[0-9]+$')
-    fail_msg: Supply both the Telegram bot token and numeric chat ID, or leave both empty.
-  when: observability_stack_telegram_bot_token | length > 0 or observability_stack_telegram_chat_id | string | length > 0
 
 - name: Check Grafana dashboard filenames
   ansible.builtin.assert:
@@ -51,16 +57,6 @@
     fail_msg: Use a dashboard name containing letters, digits, underscores or hyphens and positive numeric ID and revision.
   loop: "{{ observability_stack_grafana_dashboards }}"
   when: observability_stack_grafana_enabled
-
-- name: Check selected Blackbox modules
-  ansible.builtin.assert:
-    that:
-      - item.module in (lookup('ansible.builtin.template', 'blackbox.yml.j2') | from_yaml).modules
-      - item.targets | length > 0
-    fail_msg: "Probe {{ item.name }} needs a defined module and at least one target."
-  loop: "{{ observability_stack_blackbox_probes }}"
-  loop_control:
-    label: "{{ item.name }}"
 
 - name: Parse Grafana provisioning
   ansible.builtin.assert:

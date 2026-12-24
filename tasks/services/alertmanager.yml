@@ -1,0 +1,27 @@
+---
+- name: Render Alertmanager configuration
+  ansible.builtin.template:
+    src: "{{ observability_stack_alertmanager_config }}"
+    dest: "{{ observability_stack_dir }}/config/alertmanager/alertmanager.yml"
+    owner: "{{ _observability_stack_uids.alertmanager }}"
+    mode: "0600"
+  no_log: true
+  diff: false
+
+- name: Copy Alertmanager notification templates
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ observability_stack_dir }}/config/alertmanager/{{ item | basename }}"
+    owner: "{{ _observability_stack_uids.alertmanager }}"
+    mode: "0600"
+  loop: "{{ observability_stack_alertmanager_templates }}"
+
+- name: Write Alertmanager secrets
+  ansible.builtin.copy:
+    content: "{{ item.content | mandatory }}"
+    dest: "{{ observability_stack_dir }}/config/alertmanager/{{ item.name }}"
+    owner: "{{ _observability_stack_uids.alertmanager }}"
+    mode: "0600"
+  loop: "{{ observability_stack_alertmanager_secrets }}"
+  no_log: true
+  diff: false

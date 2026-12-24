@@ -1,0 +1,7 @@
+---
+- name: Render Loki configuration
+  ansible.builtin.template:
+    src: loki.yml.j2
+    dest: "{{ observability_stack_dir }}/config/loki/loki.yml"
+    owner: "{{ _observability_stack_uids.loki }}"
+    mode: "0600"

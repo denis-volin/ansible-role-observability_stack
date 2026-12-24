@@ -22,6 +22,9 @@ _observability_stack_uids:
   loki: "10001"
   blackbox: "0"
 
-_observability_stack_rules: >-
-  {{ observability_stack_rule_groups | map('regex_replace', '$', '.yml') | list
-     + observability_stack_prometheus_extra_rule_files | map('basename') | list }}
+_observability_stack_rules: "{{ ['rules/observability_stack.yml'] + observability_stack_prometheus_rule_files }}"
+
+# Never run queued handlers after failed validation, even with --force-handlers.
+_observability_stack_can_reload: >-
+  {{ not ansible_check_mode and _observability_stack_previous.stat.exists
+     and _observability_stack_reconciled is defined and _observability_stack_reconciled is succeeded }}

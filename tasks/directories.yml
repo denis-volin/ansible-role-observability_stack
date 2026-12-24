@@ -30,6 +30,7 @@
     mode: "0755"
   loop:
     - prometheus/rules
+    - prometheus/scrape_configs
     - alertmanager
     - blackbox
     - loki

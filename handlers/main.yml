@@ -1,0 +1,47 @@
+---
+- name: Reload observability stack Prometheus
+  ansible.builtin.command:
+    cmd: >-
+      docker run --rm --network {{ observability_stack_project_name }}_default
+      --entrypoint /bin/wget {{ observability_stack_prometheus_image | quote }}
+      -T 15 -O /dev/null --post-data '' http://prometheus:9090/-/reload
+  when: _observability_stack_can_reload
+  changed_when: true
+  retries: 5
+  delay: 2
+
+- name: Reload observability stack Alertmanager
+  ansible.builtin.command:
+    cmd: >-
+      docker run --rm --network {{ observability_stack_project_name }}_default
+      --entrypoint /bin/wget {{ observability_stack_prometheus_image | quote }}
+      -T 15 -O /dev/null --post-data '' http://alertmanager:9093/-/reload
+  when: _observability_stack_can_reload
+  changed_when: true
+  retries: 5
+  delay: 2
+
+- name: Reload observability stack Blackbox Exporter
+  ansible.builtin.command:
+    cmd: >-
+      docker run --rm --network {{ observability_stack_project_name }}_default
+      --entrypoint /bin/wget {{ observability_stack_prometheus_image | quote }}
+      -T 15 -O /dev/null --post-data '' http://blackbox:9115/-/reload
+  when: _observability_stack_can_reload
+  changed_when: true
+  retries: 5
+  delay: 2
+
+- name: Restart observability stack Grafana
+  community.docker.docker_compose_v2:
+    project_src: "{{ observability_stack_dir }}"
+    services: [grafana]
+    state: restarted
+  when: _observability_stack_can_reload
+
+- name: Restart observability stack Loki
+  community.docker.docker_compose_v2:
+    project_src: "{{ observability_stack_dir }}"
+    services: [loki]
+    state: restarted
+  when: _observability_stack_can_reload

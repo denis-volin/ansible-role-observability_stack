@@ -1,8 +1,10 @@
+
 # Ansible Role: observability_stack
 
 Deploy Prometheus, Alertmanager, Loki, Grafana and cAdvisor on one Docker host.
-Optionally run Blackbox Exporter for HTTP and mail probes. The role includes
-self-monitoring, alert rules, Telegram notifications and Grafana provisioning.
+The role manages service lifecycle, self-monitoring and Grafana provisioning.
+Keep application rules, targets, Blackbox modules and notification policy in
+the consuming repository as native configuration files.
 
 ## Requirements
 
@@ -48,47 +50,81 @@ ansible-galaxy install -r requirements.yml
       vars:
         observability_stack_grafana_admin_user: admin
         observability_stack_grafana_admin_password: "{{ grafana_password }}"
-        observability_stack_node_targets:
-          - web.example.com:9100
-        observability_stack_cadvisor_targets:
-          - web.example.com:9101
-        observability_stack_blackbox_enabled: true
-        observability_stack_blackbox_probes:
-          - name: http
-            module: http_2xx
-            targets:
-              - https://www.example.com
-        observability_stack_telegram_bot_token: "{{ bot_token }}"
-        observability_stack_telegram_chat_id: "{{ chat_id }}"
+        observability_stack_prometheus_scrape_configs:
+          - "{{ playbook_dir }}/files/scrape_configs/database.yml"
+        observability_stack_prometheus_rule_files:
+          - "{{ playbook_dir }}/files/rules/database.yml"
+        observability_stack_alertmanager_config: "{{ playbook_dir }}/templates/alertmanager.yml.j2"
+        observability_stack_alertmanager_templates:
+          - "{{ playbook_dir }}/files/message.tmpl"
+        observability_stack_alertmanager_secrets:
+          - name: webhook-url
+            content: "{{ webhook_url }}"
 ```
 
-Provide secrets through your own encrypted variables. Grafana credentials
-initialize a fresh database. Changing them does not reset an existing account.
-Without Telegram credentials the default Alertmanager receiver drops all alerts.
-With credentials it sends warnings, critical alerts and their resolutions.
-Set `observability_stack_telegram_proxy_url` for an optional proxy or
-`observability_stack_alertmanager_config` to a controller-side Jinja template
-for custom routing.
+All file paths refer to the Ansible controller. The role copies files by
+basename. Use unique names within each destination directory.
+
+### Adding an exporter
+
+Add a native scrape file such as `files/scrape_configs/database.yml`.
+
+```yaml
+scrape_configs:
+  - job_name: database
+    static_configs:
+      - targets: ["db.example.com:9187"]
+        labels:
+          service: database
+```
+
+Put alerting or recording rules in `files/rules/database.yml`.
+
+```yaml
+groups:
+  - name: database
+    rules:
+      - alert: DatabaseExporterDown
+        expr: up{job="database"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Cannot scrape {{ $labels.instance }}"
+```
+
+Select both files in inventory as shown above. The role copies them unchanged,
+including Go templates, and lists them explicitly in Prometheus. Removing a
+path disables the file on reload and leaves it on disk. The role always includes
+its own `observability_stack.yml` rules and self-scrape jobs.
+
+### Alertmanager and Blackbox
+
+**The default Alertmanager receiver discards all notifications.** Provide a
+Jinja configuration for delivery. Reference templates and secret files by
+their installed paths, for example `/etc/alertmanager/message.tmpl` and
+`/etc/alertmanager/webhook-url`. The role copies notification templates verbatim
+and writes secrets with mode `0600`. Remove retired credentials separately.
+
+To run Blackbox Exporter, set `observability_stack_blackbox_enabled: true`
+and point `observability_stack_blackbox_config` to a native modules file.
+The optional `observability_stack_blackbox_ca_file` is mounted at
+`/etc/blackbox/certs/ca.crt`. Supply probe jobs in the Prometheus scrape
+file list and use `blackbox:9115` as the exporter address.
 
 ## Role variables
 
-See [defaults/main.yml](defaults/main.yml) for the full list and image versions.
+See [defaults/main.yml](defaults/main.yml) for image versions and all settings.
 Variables below share the `observability_stack_` prefix.
 
 | Suffix | Behavior |
 | --- | --- |
 | `dir`, `project_name` | Default to `/opt/observability-stack` and `obs`. |
-| `<service>_enabled`, `<service>_image`, `<service>_bind` | Enable a service, choose its image and set the host address and port. Bindings default to loopback. Use a quoted port alone to publish on all interfaces. Use an empty string to disable publication. |
+| `<service>_enabled`, `<service>_image`, `<service>_bind` | Bind to loopback by default. A quoted port publishes on all interfaces. An empty string disables publication. |
 | `prometheus_retention`, `loki_retention` | Both default to 30 days. |
-| `node_exporter_address` | Defaults to `host.docker.internal:9100`. |
-| `node_targets`, `cadvisor_targets` | Lists of additional host:port strings. |
-| `blackbox_probes` | Each entry creates a one-minute job named `blackbox-<name>`. |
-| `blackbox_ca_file` | Controller path to a PEM CA for `http_2xx_ca` and `pveproxy`. |
-| `blackbox_extra_modules` | Mapping of additional module names to native Blackbox settings. Use unique names. |
-| `rule_groups` | Select `observability_stack`, `node`, `cadvisor` and `blackbox`. Defaults follow enabled services and targets. |
-| `prometheus_extra_scrape_configs` | List of native Prometheus job dictionaries with unique job names. |
-| `prometheus_extra_rule_files` | Controller paths to rule files with unique YAML basenames. |
-| `grafana_dashboards` | List of dashboard names, numeric IDs, revisions and optional checksums. Defaults to Node Exporter Full, revision 37. |
+| `node_exporter_address` | Local host exporter, default `host.docker.internal:9100`. |
+| `grafana_admin_user`, `grafana_admin_password` | Required when Grafana is enabled. Initialize a fresh database only. |
+| `grafana_dashboards` | Dashboard names, IDs, revisions and optional SHA-256 checksums. Defaults to Node Exporter Full revision 37. |
 | `healthcheck_timeout` | Readiness retry budget per service in seconds, default 120. |
 
 ## Deployment behavior
@@ -102,7 +138,7 @@ and readiness probes. Keep credentials out of custom scrape jobs when sharing di
 A normal run writes files directly into the project directory. It validates
 Compose and runs promtool, amtool, Loki and Blackbox configuration checks before
 reconciling Compose, restarting or reloading services. Grafana provisioning YAML
-and probe settings are checked on the controller in both modes.
+is checked on the controller in both modes.
 
 **Failed validation leaves the edited files on disk.** Correct the inputs and
 rerun before restarting the stack. If several services changed in the failed
@@ -110,18 +146,13 @@ run, also reload any whose files already match on retry. Ansible only sees
 changes made during the current run. Services that watch files may see edits
 immediately. There is no automatic rollback.
 
-Service data lives under `data/`. Prometheus uses an explicit rule list and
-inline scrape jobs, so unreferenced files remain inactive. The role leaves old
-files on disk, including any retired credentials. Remove those separately when
-decommissioning a receiver.
-
-The role reconciles Compose, restarts Loki or Grafana for changed configuration
-and checks HTTP readiness from the Compose network using wget in the Prometheus
-image. It submits configuration changes to the reload endpoints of Prometheus,
-Alertmanager and Blackbox. Process readiness does not guarantee target health or
-notification delivery. On a failure after installation, restore the previous
-role and inventory revisions and rerun. Persistent data has no automatic rollback.
+Service data lives under `data/`. Ansible flushes pending handlers after
+successful Compose reconciliation, including any queued by earlier roles.
+Changed Prometheus, Alertmanager and Blackbox files trigger HTTP reloads.
+Loki and Grafana changes trigger restarts. Readiness probes use wget in the
+Prometheus image on the Compose network. Check targets, rule evaluations and
+notification delivery separately.
 
 ## License
 
-MIT. Author: denis-volin. The alert rule files retain their upstream references.
+MIT. Author: denis-volin.
