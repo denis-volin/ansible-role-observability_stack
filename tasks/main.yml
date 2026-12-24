@@ -1,0 +1,46 @@
+---
+- name: Validate observability stack settings
+  ansible.builtin.import_tasks: validate.yml
+
+- name: Create observability stack directories
+  ansible.builtin.import_tasks: directories.yml
+
+- name: Check for an existing Compose project
+  ansible.builtin.stat:
+    path: "{{ observability_stack_dir }}/compose.yml"
+  register: _observability_stack_previous
+
+- name: Configure Prometheus
+  ansible.builtin.import_tasks: services/prometheus.yml
+  when: observability_stack_prometheus_enabled
+  notify: Reload observability stack Prometheus
+
+- name: Configure Alertmanager
+  ansible.builtin.import_tasks: services/alertmanager.yml
+  when: observability_stack_alertmanager_enabled
+  notify: Reload observability stack Alertmanager
+
+- name: Configure Blackbox Exporter
+  ansible.builtin.import_tasks: services/blackbox.yml
+  when: observability_stack_blackbox_enabled
+  notify: Reload observability stack Blackbox Exporter
+
+- name: Configure Loki
+  ansible.builtin.import_tasks: services/loki.yml
+  when: observability_stack_loki_enabled
+  notify: Restart observability stack Loki
+
+- name: Configure Grafana
+  ansible.builtin.import_tasks: services/grafana.yml
+  when: observability_stack_grafana_enabled
+  notify: Restart observability stack Grafana
+
+- name: Manage Compose project
+  ansible.builtin.import_tasks: compose.yml
+
+- name: Apply validated configuration before readiness checks
+  ansible.builtin.meta: flush_handlers
+
+- name: Verify running services
+  ansible.builtin.import_tasks: health.yml
+  when: not ansible_check_mode

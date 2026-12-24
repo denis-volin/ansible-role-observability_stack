@@ -1,0 +1,23 @@
+---
+- name: Copy Prometheus scrape configurations
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ observability_stack_dir }}/config/prometheus/scrape_configs/{{ item | basename }}"
+    owner: "{{ _observability_stack_uids.prometheus }}"
+    mode: "0600"
+  loop: "{{ observability_stack_prometheus_scrape_configs }}"
+
+- name: Copy Prometheus rule files
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ observability_stack_dir }}/config/prometheus/rules/{{ item | basename }}"
+    owner: "{{ _observability_stack_uids.prometheus }}"
+    mode: "0600"
+  loop: "{{ _observability_stack_rules }}"
+
+- name: Render Prometheus configuration
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: "{{ observability_stack_dir }}/config/prometheus/prometheus.yml"
+    owner: "{{ _observability_stack_uids.prometheus }}"
+    mode: "0600"

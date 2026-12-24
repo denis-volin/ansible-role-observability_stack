@@ -1,0 +1,41 @@
+apiVersion: 1
+
+prune: true
+
+datasources:
+{% if observability_stack_prometheus_enabled %}
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    version: 1
+{% endif %}
+
+{% if observability_stack_alertmanager_enabled %}
+  - name: Alertmanager
+    uid: alertmanager
+    type: alertmanager
+    access: proxy
+    url: http://alertmanager:9093
+    jsonData:
+      implementation: prometheus
+      handleGrafanaManagedAlerts: false
+    editable: false
+    version: 1
+{% endif %}
+
+{% if observability_stack_loki_enabled %}
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: false
+    version: 1
+{% endif %}
+{% if not (observability_stack_prometheus_enabled or observability_stack_alertmanager_enabled or observability_stack_loki_enabled) %}
+  []
+{% endif %}

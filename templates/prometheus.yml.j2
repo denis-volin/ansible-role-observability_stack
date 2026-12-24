@@ -1,0 +1,37 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+{% for rule in _observability_stack_rules %}
+  - {{ ('/etc/prometheus/rules/' ~ (rule | basename)) | to_json }}
+{% endfor %}
+{% if observability_stack_prometheus_scrape_configs %}
+
+scrape_config_files:
+{% for file in observability_stack_prometheus_scrape_configs %}
+  - {{ ('/etc/prometheus/scrape_configs/' ~ (file | basename)) | to_json }}
+{% endfor %}
+{% endif %}
+{% if observability_stack_alertmanager_enabled %}
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+{% endif %}
+
+scrape_configs:
+{% for service in ['prometheus', 'alertmanager', 'loki', 'grafana', 'node', 'cadvisor'] %}
+{% if service in _observability_stack_services or (service == 'node' and observability_stack_node_exporter_enabled) %}
+  - job_name: obs-{{ service }}
+    static_configs:
+{% if service == 'node' %}
+      - targets: [{{ observability_stack_node_exporter_address | to_json }}]
+{% elif service == 'prometheus' %}
+      - targets: ["localhost:9090"]
+{% else %}
+      - targets: ["{{ service }}:{{ _observability_stack_endpoints[service].split('/')[0] }}"]
+{% endif %}
+{% endif %}
+{% endfor %}

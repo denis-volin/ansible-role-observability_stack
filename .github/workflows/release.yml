@@ -1,0 +1,32 @@
+---
+name: Release
+
+on:
+  release:
+    types:
+      - published
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  galaxy:
+    name: Import to Ansible Galaxy
+    needs: ci
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Import role to Ansible Galaxy
+        env:
+          GALAXY_API_KEY: ${{ secrets.GALAXY_API_KEY }}
+        run: >-
+          uvx --from ansible-core ansible-galaxy role import
+          --token "$GALAXY_API_KEY"
+          --branch main
+          denis-volin ansible-role-observability_stack

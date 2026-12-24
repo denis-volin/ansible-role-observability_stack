@@ -1,0 +1,14 @@
+---
+- name: Copy Blackbox modules
+  ansible.builtin.copy:
+    src: "{{ observability_stack_blackbox_config }}"
+    dest: "{{ observability_stack_dir }}/config/blackbox/blackbox.yml"
+    owner: "{{ _observability_stack_uids.blackbox }}"
+    mode: "0600"
+
+- name: Copy Blackbox CA certificate
+  ansible.builtin.copy:
+    src: "{{ observability_stack_blackbox_ca_file }}"
+    dest: "{{ observability_stack_dir }}/config/blackbox/ca.crt"
+    mode: "0600"
+  when: observability_stack_blackbox_ca_file | length > 0

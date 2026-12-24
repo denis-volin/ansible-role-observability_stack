@@ -1,0 +1,57 @@
+groups:
+  - name: Observability Stack
+    interval: 30s
+    rules:
+      - alert: ObsPrometheusDown
+        expr: up{job="obs-prometheus"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: Prometheus is down
+          description: Prometheus target ({{ $labels.instance }}) has been down for more than 3 minutes
+
+      - alert: ObsAlertmanagerDown
+        expr: up{job="obs-alertmanager"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: Alertmanager is down
+          description: Alertmanager target ({{ $labels.instance }}) has been down for more than 3 minutes
+
+      - alert: ObsLokiDown
+        expr: up{job="obs-loki"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: Loki is down
+          description: Loki target ({{ $labels.instance }}) has been down for more than 3 minutes
+
+      - alert: ObsGrafanaDown
+        expr: up{job="obs-grafana"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: Grafana is down
+          description: Grafana target ({{ $labels.instance }}) has been down for more than 3 minutes
+
+      - alert: ObsNodeDown
+        expr: up{job="obs-node"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: Node is down
+          description: Node target ({{ $labels.instance }}) has been down for more than 3 minutes
+
+      - alert: ObsCadvisorDown
+        expr: up{job="obs-cadvisor"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: cAdvisor is down
+          description: cAdvisor target ({{ $labels.instance }}) has been down for more than 3 minutes
