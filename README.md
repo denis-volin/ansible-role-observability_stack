@@ -1,5 +1,7 @@
 # Ansible Role: observability_stack
 
+[![CI](https://github.com/denis-volin/ansible-role-observability_stack/actions/workflows/ci.yml/badge.svg)](https://github.com/denis-volin/ansible-role-observability_stack/actions/workflows/ci.yml)
+
 Deploy a single-host Docker Compose observability stack with Prometheus, Alertmanager, Loki, Grafana, cAdvisor, and optional Blackbox Exporter.
 
 The role manages container lifecycle, self-monitoring, config validation, and Grafana provisioning while keeping your application scrape jobs, alerting rules, Blackbox modules, and notification policies as native files in your own repository.
