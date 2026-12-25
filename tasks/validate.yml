@@ -15,7 +15,7 @@
     that:
       - item | unique | length == item | length
       - item | reject('match', '^[a-zA-Z0-9_.-]+[.]ya?ml$') | list | length == 0
-    fail_msg: Use unique YAML basenames in each directory. The role reserves observability_stack.yml for its own rules.
+    fail_msg: Use unique YAML basenames in each directory. The role reserves observability-stack.yml for its own rules.
   loop:
     - "{{ _observability_stack_rules | map('basename') | list }}"
     - "{{ observability_stack_prometheus_scrape_configs | map('basename') | list }}"

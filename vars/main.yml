@@ -22,7 +22,7 @@ _observability_stack_uids:
   loki: "10001"
   blackbox: "0"
 
-_observability_stack_rules: "{{ ['rules/observability_stack.yml'] + observability_stack_prometheus_rule_files }}"
+_observability_stack_rules: "{{ ['rules/observability-stack.yml'] + observability_stack_prometheus_rule_files }}"
 
 # Never run queued handlers after failed validation, even with --force-handlers.
 _observability_stack_can_reload: >-
