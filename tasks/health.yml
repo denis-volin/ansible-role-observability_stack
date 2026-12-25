@@ -1,9 +1,9 @@
 ---
-# Probe from the Compose network even when no ports are published.
+# Disable DNS search domains so wget resolves Compose service names directly.
 - name: Wait for service readiness
   ansible.builtin.command:
     cmd: >-
-      docker run --rm --network {{ observability_stack_project_name }}_default
+      docker run --rm --dns-search=. --network {{ observability_stack_project_name }}_default
       --entrypoint /bin/wget {{ observability_stack_prometheus_image | quote }}
       -T 3 -qO /dev/null http://{{ item }}:{{ _observability_stack_endpoints[item] }}
   register: _observability_stack_ready
