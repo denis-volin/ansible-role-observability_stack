@@ -2,7 +2,7 @@
 - name: Reload observability stack Prometheus
   ansible.builtin.command:
     cmd: >-
-      docker run --rm --network {{ observability_stack_project_name }}_default
+      docker run --rm --dns-search=. --network {{ observability_stack_project_name }}_default
       --entrypoint /bin/wget {{ observability_stack_prometheus_image | quote }}
       -T 15 -O /dev/null --post-data '' http://prometheus:9090/-/reload
   when: _observability_stack_can_reload
@@ -13,7 +13,7 @@
 - name: Reload observability stack Alertmanager
   ansible.builtin.command:
     cmd: >-
-      docker run --rm --network {{ observability_stack_project_name }}_default
+      docker run --rm --dns-search=. --network {{ observability_stack_project_name }}_default
       --entrypoint /bin/wget {{ observability_stack_prometheus_image | quote }}
       -T 15 -O /dev/null --post-data '' http://alertmanager:9093/-/reload
   when: _observability_stack_can_reload
@@ -24,7 +24,7 @@
 - name: Reload observability stack Blackbox Exporter
   ansible.builtin.command:
     cmd: >-
-      docker run --rm --network {{ observability_stack_project_name }}_default
+      docker run --rm --dns-search=. --network {{ observability_stack_project_name }}_default
       --entrypoint /bin/wget {{ observability_stack_prometheus_image | quote }}
       -T 15 -O /dev/null --post-data '' http://blackbox:9115/-/reload
   when: _observability_stack_can_reload
